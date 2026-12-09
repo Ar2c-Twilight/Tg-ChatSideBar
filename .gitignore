@@ -45,12 +45,11 @@ fastlane/Preview.html
 fastlane/screenshots/**/*.png
 fastlane/test_output
 
-## Demo video assets
-# 剪辑工程与原始素材（46MB）整包走 Release 附件 main-project.zip，
-# 这样访客下载下来 AE 能直接打开，而不是对着一堆缺失素材的占位符。
-Tg-ChatSideBar-DemoVieo/main/
-# 成片与各段源片，同样在 Release 里（GIF 是 README 实际引用的成品，留在仓库）
-Tg-ChatSideBar-DemoVieo/main.mp4
-Tg-ChatSideBar-DemoVieo/the idea.mp4
-# AE 自动保存
+## Release
+Release/
+
+## AE Auto-Save
 **/Adobe After Effects Auto-Save/
+
+## Journal
+Journal.md

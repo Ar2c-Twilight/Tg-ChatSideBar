@@ -19,7 +19,6 @@ final class ChatViewController: UIViewController {
     var switchContentView: UIView { tableView }
 
     private let header = ChatPageHeaderView()
-    private let bubbles: [(text: String, isOutgoing: Bool)]
 
     /// 从容器的安全区捕获——见 `ChatListViewController` 里的说明。这一页会横向
     /// 平移，所以它自己的 `safeAreaInsets` 拿来布局是没用的。
@@ -32,10 +31,6 @@ final class ChatViewController: UIViewController {
 
     init(chat: Chat) {
         self.chat = chat
-        // 每个 chat 确定性地生成，这样来回切看起来是同一段会话，而不是每次都是
-        // 气泡是数据，来自模型。固定内容而不是随机噪声——调动画时要能一眼看出
-        // 换页有没有真的发生，随机文本做不到这一点。
-        self.bubbles = chat.script
         super.init(nibName: nil, bundle: nil)
     }
 
@@ -53,11 +48,10 @@ final class ChatViewController: UIViewController {
         tableView.backgroundColor = .clear
         tableView.contentInsetAdjustmentBehavior = .never
         tableView.rowHeight = UITableView.automaticDimension
-        tableView.estimatedRowHeight = 60
+        tableView.estimatedRowHeight = 66
         tableView.register(BubbleCell.self, forCellReuseIdentifier: BubbleCell.reuseIdentifier)
         view.addSubview(tableView)
 
-        header.configure(with: chat)
         view.addSubview(header)
     }
 
@@ -65,42 +59,36 @@ final class ChatViewController: UIViewController {
         super.viewDidLayoutSubviews()
 
         let bounds = view.bounds
-        header.topInset = contentInsets.top
-        header.frame = CGRect(x: 0, y: 0, width: bounds.width, height: header.preferredHeight)
+        let headerHeight = contentInsets.top + ChatPageHeaderView.contentHeight
+        header.frame = CGRect(x: 0, y: 0, width: bounds.width, height: headerHeight)
 
         tableView.frame = bounds
-        tableView.contentInset = UIEdgeInsets(top: header.preferredHeight + 8, left: 0,
+        tableView.contentInset = UIEdgeInsets(top: headerHeight + 8, left: 0,
                                               bottom: contentInsets.bottom + 8, right: 0)
-        tableView.verticalScrollIndicatorInsets = UIEdgeInsets(top: header.preferredHeight, left: 0,
+        tableView.verticalScrollIndicatorInsets = UIEdgeInsets(top: headerHeight, left: 0,
                                                                bottom: contentInsets.bottom, right: 0)
-
     }
 }
 
 extension ChatViewController: UITableViewDataSource {
 
     func tableView(_ tableView: UITableView, numberOfRowsInSection section: Int) -> Int {
-        bubbles.count
+        chat.bubbles.count
     }
 
     func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
         let cell = tableView.dequeueReusableCell(withIdentifier: BubbleCell.reuseIdentifier,
                                                  for: indexPath) as! BubbleCell
-        let bubble = bubbles[indexPath.row]
-        cell.configure(text: bubble.text, isOutgoing: bubble.isOutgoing, tint: chat.tint)
+        let row = indexPath.row
+        let message = chat.bubbles[row]
+        let spacing: CGFloat
+        if row == 0 {
+            spacing = 0
+        } else {
+            let sameSender = chat.bubbles[row - 1].isOutgoing == message.isOutgoing
+            spacing = sameSender ? 8 : 24
+        }
+        cell.configure(with: message, spacingBefore: spacing)
         return cell
-    }
-}
-
-/// `SystemRandomNumberGenerator` 不可复现，而占位文本需要对每个 chat 稳定，
-/// 否则切来切去会一直重新洗牌。
-private struct SeededGenerator: RandomNumberGenerator {
-    private var state: UInt64
-    init(seed: UInt64) { state = seed &* 6364136223846793005 &+ 1442695040888963407 }
-    mutating func next() -> UInt64 {
-        state ^= state << 13
-        state ^= state >> 7
-        state ^= state << 17
-        return state
     }
 }

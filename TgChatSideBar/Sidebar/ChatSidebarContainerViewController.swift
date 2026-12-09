@@ -139,10 +139,6 @@ final class ChatSidebarContainerViewController: UIViewController {
     private let highlightLeftSpring = SpringScalar()
     private let highlightRightSpring = SpringScalar()
 
-    /// 「立体感」的淡入淡出：外投影、内侧白高光、底部渐变一起来、一起走，同时它本身
-    /// 的填充淡出。配得很硬、不过冲——这是一次材质切换，不该晃。
-    private let reliefSpring = SpringScalar()
-
     /// 松手判定上一次运行时的答案。作为滞回状态回喂给它：一旦预告成了 `.peek`，
     /// 要把它劝退所需的动作就比当初劝进来时更大。
     private var isPeekPending = false
@@ -232,12 +228,6 @@ final class ChatSidebarContainerViewController: UIViewController {
         highlightLeftSpring.track(0)
         highlightRightSpring.track(SidebarMetrics.peekColumnWidth)
 
-        reliefSpring.stiffness = SidebarMetrics.reliefStiffness
-        reliefSpring.dampingRatio = SidebarMetrics.reliefDamping
-        reliefSpring.onChange = { [weak self] value in
-            self?.listViewController.highlightRelief = value
-        }
-
         applyDebugSettings()
 
         setChat(Chat.samples[0], crossFade: false)
@@ -325,7 +315,6 @@ final class ChatSidebarContainerViewController: UIViewController {
             isVerticalLocked = false
             verticalIntentRatio = 0
             listViewController.highlightSplit = 0
-            reliefSpring.retarget(to: 0)
             stepFeedback.prepare()
             tracker.reset()
             peekFeedback.prepare()
@@ -361,7 +350,6 @@ final class ChatSidebarContainerViewController: UIViewController {
             listViewController.highlightLean = 0
             verticalIntentRatio = 0
             listViewController.highlightSplit = 0
-            reliefSpring.retarget(to: 0)
 
             if isVerticalLocked {
                 // 把容器挪到最终那一行。左边那块的位置是用**绝对行号**算的，所以
@@ -415,7 +403,6 @@ final class ChatSidebarContainerViewController: UIViewController {
 
         isVerticalLocked = true
         startVerticalLockLink()
-        reliefSpring.retarget(to: 1)
 
         // 把分裂钉到「满」。手速快的时候锁定可能在过渡还没走完时就发生了：
         // `highlightSplit = verticalIntentRatio × peekBlend`，而 `peekBlend` 是弹簧
@@ -772,11 +759,12 @@ final class ChatSidebarContainerViewController: UIViewController {
         let curve = SidebarMetrics.chatSwitchCurve
         let timing = CAMediaTimingFunction(controlPoints: curve.0, curve.1, curve.2, curve.3)
 
-        // 旧页的气泡要搬到新页**之上**。新页是个完整的子控制器，它的背景会把旧页整个
-        // 盖住，不搬的话离场动画一帧都看不见。旧页反正要退役，摘掉它的气泡没有副作用。
+        // 旧气泡搬到新气泡上方，让两张表都经过标题栏的模糊层。
         let departing = outgoing.switchContentView
-        departing.frame = chatContainerView.convert(departing.bounds, from: departing)
-        chatContainerView.addSubview(departing)
+        departing.frame = incoming.view.convert(departing.bounds, from: departing)
+        departing.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        departing.isUserInteractionEnabled = false
+        incoming.view.insertSubview(departing, aboveSubview: incoming.switchContentView)
 
         animateSwitchLayer(departing.layer, timing: timing, duration: duration,
                            position: (0, -offset), alpha: (1, 0), scale: (1, scale), blur: (0, radius))
@@ -786,11 +774,10 @@ final class ChatSidebarContainerViewController: UIViewController {
         let token = UUID()
         pendingSwitchToken = token
         pendingSwitchOutgoing = outgoing
-        DispatchQueue.main.asyncAfter(deadline: .now() + duration) { [weak self, weak departing] in
+        DispatchQueue.main.asyncAfter(deadline: .now() + duration) { [weak self] in
             guard let self, self.pendingSwitchToken == token else { return }
             self.pendingSwitchToken = nil
             self.pendingSwitchOutgoing = nil
-            departing?.removeFromSuperview()
             // 留着一个闲置滤镜，这一层会永远待在离屏合成通道里。
             incoming.switchContentView.layer.filters = []
             self.retire(outgoing)
@@ -851,6 +838,7 @@ final class ChatSidebarContainerViewController: UIViewController {
     private func retire(_ controller: (ChatViewController)?) {
         guard let controller, controller.parent != nil else { return }
         controller.willMove(toParent: nil)
+        controller.switchContentView.removeFromSuperview()
         controller.view.removeFromSuperview()
         controller.removeFromParent()
     }

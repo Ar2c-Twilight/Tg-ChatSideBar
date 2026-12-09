@@ -7,7 +7,7 @@ into "back" or "not back".
 
 No storyboards, no XIBs, no dependencies. Just `UIKit`, `QuartzCore`, `CoreGraphics`.
 
-![Demo](https://raw.githubusercontent.com/Ar2c-Twilight/Tg-ChatSideBar/master/Tg-ChatSideBar-DemoVieo/prototype.gif)
+![Demo](https://github.com/Ar2c-Twilight/Tg-ChatSideBar/releases/download/demo/prototype.gif)
 
 ---
 

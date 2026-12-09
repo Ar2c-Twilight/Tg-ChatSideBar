@@ -150,28 +150,9 @@ enum SidebarMetrics {
     /// 裂开到位时两块的圆角。只在**接管之前**随纵向位移长出来，接管那一刻冻结。
     static let splitCornerRadius: CGFloat = 20
 
-    // MARK: 立体感（纵向接管后左边那块的材质）
-
-    /// 接管成立时这些效果一起淡入、手势结束一起淡出，用一个 0…1 的量统一驱动。
-    /// 弹簧配得很硬、几乎不过冲——这是一次材质切换，不该晃。
-    static let reliefStiffness: CGFloat = 900
-    static let reliefDamping: CGFloat = 1.0
-
-    /// 外投影。偏移取 0 = 四周均匀的一圈光晕，和块严格同心。
-    ///
-    /// 原来是 4（按「光从上方来」的惯例往下偏一点），但这块东西是在手指底下飞的，
-    /// 没有固定的「上方」可言，居中反而更稳。
-    static let reliefShadowOpacity: CGFloat = 0.20
+    // OuterShadowLayer 的位图参数
     static let reliefShadowRadius: CGFloat = 14
     static let reliefShadowOffsetY: CGFloat = 0
-
-    /// 「叠加」高光的强度（也就是那一层白的 opacity）。
-    ///
-    /// 对应 PS 里「盖一层白、混合模式选叠加」：叠加用上面那层去调制下面的内容——
-    /// 白色会把亮部推向更亮、把暗部加倍，所以观感是提亮 + 提对比。纯白 100% 太冲，
-    /// 这里默认压到三分之一左右。
-    static let reliefOverlayStrength: CGFloat = 0.35
-
 
     // MARK: 视差
 
@@ -189,20 +170,15 @@ enum SidebarMetrics {
     static let cellHeight: CGFloat = 76
     static let avatarSize: CGFloat = 60
     static let cellLeftInset: CGFloat = 16
-    static let cellTextGap: CGFloat = 12
+    static let cellSeparatorGap: CGFloat = 12
 
     // MARK: 列表往后退
 
-    /// chat 页盖上来时列表往后退多少：头像缩到这个比例，文字淡到
-    /// `recededTextOpacity`。这是个深度线索——列表是在往后退，不只是被挡住。
+    /// 聊天页全屏时的头像缩放比例。
     static let recededAvatarScale: CGFloat = 0.75
-    static let recededTextOpacity: CGFloat = 0.5
 
-    /// peek 状态把上面两个值覆盖成什么。头像回到满大小——peek 那一列本来就是
-    /// 一条头像栏，头像就是它的内容；文字则拉到**零**：在这个列宽下文字会被
-    /// chat 页从词中间切断，干净的缺席比毛糙的切口好看。
+    /// Peek 状态下头像回到完整大小。
     static let peekAvatarScale: CGFloat = 1
-    static let peekTextOpacity: CGFloat = 0
 
     // MARK: 切换 chat
 

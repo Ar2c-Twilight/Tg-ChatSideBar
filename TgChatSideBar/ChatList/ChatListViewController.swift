@@ -20,27 +20,12 @@ final class ChatListViewController: UIViewController {
     /// 高亮框左边那块：`[0, peekColumnWidth]`，也就是 peek 下会露出来的那一列。
     private let highlightLeading = UIView()
 
-    /// 左边那块的外投影，烘成位图靠九宫格拉伸——运行时零模糊开销。单独一层是因为
-    /// 它要画到 bounds 外面去。
-    private let leadingShadow = OuterShadowLayer()
-
-    /// 「叠加」高光：一层白，混合模式取 overlay，用来把底下的内容提亮。
-    ///
-    /// **单独一层，不能把 `compositingFilter` 设在 `highlightLeading.layer` 上**——
-    /// 合成滤镜会作用于整棵子树，把投影也算进去，于是投影会变成提亮而不是压暗。
-    ///
-    /// ⚠️ 混合模式的名字用的是 CAFilter 那套字符串常量，没有正式文档。前两次试滤色
-    /// 和减淡，看症状都是**滤镜根本没生效**（屏幕上就是裸的填充色）。所以这一层特意
-    /// 用白色 + 三分之一左右的 opacity：**生效**的话是一层提亮；**没生效**的话你会看到
-    /// 一块明显的半透明白方块——一眼就能分辨，不用猜。
-    private let leadingOverlay = CALayer()
-
     /// 右边那块：`[peekColumnWidth, 整宽]`，peek 下会被 chat 页盖住的那一段。
     ///
     /// 拆成两块是为了「分裂」那个动画——不裂的时候两块严丝合缝地贴在一起，和一整条
     /// 实心块没有区别。
     private let highlightTrailing = UIView()
-    private let titleLabel = UILabel()
+    private let header = ChatPageHeaderView(title: "Chats")
     private let chats = Chat.samples
 
     /// **容器**停在第几行。`nil` 表示没有选中任何 chat（`.list` 全屏时就是这样），
@@ -76,18 +61,6 @@ final class ChatListViewController: UIViewController {
         didSet {
             guard highlightLean != oldValue else { return }
             layoutHighlight()
-        }
-    }
-
-    /// 「立体感」的进度，0…1。0 = 一块平的半透明色块（和接管之前一样），1 = 一块带外
-    /// 投影和内侧白高光的「有厚度」卡片，而它本身的填充淡到全透明。
-    ///
-    /// 三样东西由这一个量统一驱动，所以它们必然同步；而且**每帧重算**而不是各自跑
-    /// 动画——块一直在被弹簧形变，CA 动画会和逐帧重设的 frame 打架。
-    var highlightRelief: CGFloat = 0 {
-        didSet {
-            guard highlightRelief != oldValue else { return }
-            applyRelief()
         }
     }
 
@@ -137,11 +110,6 @@ final class ChatListViewController: UIViewController {
         view.backgroundColor = .systemBackground
         view.clipsToBounds = true
 
-        titleLabel.text = "Chats"
-        titleLabel.font = .systemFont(ofSize: 30, weight: .bold)
-        titleLabel.textColor = .label
-        view.addSubview(titleLabel)
-
         tableView.dataSource = self
         tableView.delegate = self
         tableView.register(ChatListCell.self, forCellReuseIdentifier: ChatListCell.reuseIdentifier)
@@ -152,7 +120,9 @@ final class ChatListViewController: UIViewController {
         tableView.backgroundColor = .clear
         // 手工设内边距，理由同上面的 `contentInsets`。
         tableView.contentInsetAdjustmentBehavior = .never
+        tableView.automaticallyAdjustsScrollIndicatorInsets = false
         view.addSubview(tableView)
+        view.addSubview(header)
 
         highlightView.isUserInteractionEnabled = false
         for part in [highlightLeading, highlightTrailing] {
@@ -161,24 +131,6 @@ final class ChatListViewController: UIViewController {
             highlightView.addSubview(part)
         }
 
-        // 顺序：投影在最底下。它被裁得只剩 bounds 之外，所以其实和上面几层不重叠，
-        // 但逻辑上它就该在后面。`highlightLeading` 没有 clipsToBounds，所以这一层
-        // 画到 bounds 外面不会被父层裁掉。
-        highlightLeading.layer.addSublayer(leadingShadow)
-
-        leadingOverlay.compositingFilter = "overlayBlendMode"
-        leadingOverlay.backgroundColor = UIColor.white.cgColor
-        leadingOverlay.opacity = 0.5
-        leadingOverlay.cornerCurve = .continuous
-        // 提亮层必须和 cell **同级**，不能埋进 `highlightLeading` 里。
-        //
-        // `compositingFilter` 只和**同一个父层里已经画下的内容**混合，不是和整个窗口
-        // 的背景混合。埋进 `highlightLeading` 时它的父层缓冲区基本是空的（那块的填充
-        // 正在淡出），于是混合退化成直接输出填充色——屏幕上就是一块惨白。
-        //
-        // 挂到 `tableView.layer` 上，父层缓冲区里就有 cell 了（cell 在它之前画），
-        // 混合才有东西可混。代价是它的 frame 落在**内容坐标**里，得自己换算。
-        tableView.layer.addSublayer(leadingOverlay)
         tableView.insertSubview(highlightView, at: 0)
     }
 
@@ -186,33 +138,17 @@ final class ChatListViewController: UIViewController {
         super.viewDidLayoutSubviews()
 
         let bounds = view.bounds
-        let titleHeight: CGFloat = 40
-        titleLabel.frame = CGRect(x: SidebarMetrics.cellLeftInset,
-                                  y: contentInsets.top + 4,
-                                  width: Swift.max(0, bounds.width - SidebarMetrics.cellLeftInset * 2),
-                                  height: titleHeight)
-        let tableTop = contentInsets.top + titleHeight + 8
-        tableView.frame = CGRect(x: 0, y: tableTop,
-                                 width: bounds.width,
-                                 height: Swift.max(0, bounds.height - tableTop))
-        tableView.contentInset.bottom = contentInsets.bottom
-        tableView.verticalScrollIndicatorInsets.bottom = contentInsets.bottom
-        layoutHighlight()
-    }
-
-    /// 把 `highlightRelief` 摊到三样东西上。
-    private func applyRelief() {
-        let t = highlightRelief
-        let fill = UIColor.tertiarySystemFill
-        CATransaction.withoutAnimations {
-            // 它本身的填充淡出——淡的是**填充色的 alpha**，不是 `view.alpha`：后者会把
-            // 投影和两层 sublayer 一起带走，那就什么都不剩了。
-            highlightLeading.backgroundColor = fill.withAlphaComponent(fill.cgColor.alpha * (1 - t))
-            // 影子现在是一张图，所以淡入淡出的是这一层自己的 opacity，而不是
-            // `shadowOpacity`——这一层根本没有实时投影了。
-            leadingShadow.opacity = Float(SidebarMetrics.reliefShadowOpacity * t)
-            leadingOverlay.opacity = Float(SidebarMetrics.reliefOverlayStrength * t)
+        let headerHeight = contentInsets.top + ChatPageHeaderView.contentHeight
+        header.frame = CGRect(x: 0, y: 0, width: bounds.width, height: headerHeight)
+        tableView.frame = bounds
+        let insets = UIEdgeInsets(top: headerHeight, left: 0, bottom: contentInsets.bottom, right: 0)
+        if tableView.contentInset != insets {
+            let wasAtTop = tableView.contentOffset.y <= -tableView.contentInset.top
+            tableView.contentInset = insets
+            if wasAtTop { tableView.contentOffset.y = -headerHeight }
         }
+        tableView.verticalScrollIndicatorInsets = insets
+        layoutHighlight()
     }
 
     /// 把任意坐标空间里的一个点，换算成表的**内容坐标** y。
@@ -267,19 +203,6 @@ final class ChatListViewController: UIViewController {
         let radius = lerp(0, SidebarMetrics.splitCornerRadius, highlightSplit)
         highlightLeading.layer.cornerRadius = radius
         highlightTrailing.layer.cornerRadius = radius
-
-        // 手写的 sublayer 每次赋值都会隐式动画 0.25 秒，而这些每帧都在重设——必须关掉，
-        // 否则它们永远慢半拍、而且每帧打断上一次动画，看起来是糊的。
-        CATransaction.withoutAnimations {
-            let box = highlightLeading.bounds
-            leadingShadow.layout(around: box, cornerRadius: radius,
-                                 scale: traitCollection.displayScale)
-            // 它不在容器里，所以要把左边那块的 frame 换算到表的内容坐标。
-            leadingOverlay.frame = highlightLeading.frame
-                .offsetBy(dx: highlightView.frame.minX, dy: highlightView.frame.minY)
-            leadingOverlay.cornerRadius = radius
-        }
-        applyRelief()
     }
 
     /// 直接遍历可见 cell 而不是 reload，和 TG 一个路子
@@ -317,7 +240,7 @@ extension ChatListViewController: UITableViewDataSource {
     func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
         let cell = tableView.dequeueReusableCell(withIdentifier: ChatListCell.reuseIdentifier,
                                                  for: indexPath) as! ChatListCell
-        cell.configure(with: chats[indexPath.row])
+        cell.accessibilityLabel = "Conversation \(indexPath.row + 1)"
         cell.hidesBottomSeparator = hidesSeparator(below: indexPath.row)
         cell.progress = progress
         cell.peekBlend = peekBlend

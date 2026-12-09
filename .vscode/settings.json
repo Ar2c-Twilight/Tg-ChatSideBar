@@ -1,3 +1,7 @@
 {
-    "sweetpad.build.scheme": "TgChatSideBar"
+    "sweetpad.build.scheme": "TgChatSideBar",
+    "sweetpad.build.destination": {
+        "id": "iossimulator-BE259868-71D5-40EB-842F-855DC0C9C86F",
+        "type": "iOSSimulator"
+    }
 }
